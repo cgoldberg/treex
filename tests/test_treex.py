@@ -4,6 +4,7 @@
 
 """Tests for treex."""
 
+import os
 import re
 import subprocess
 import sys
@@ -236,6 +237,23 @@ class TestGitIgnore:
         gitignore = treex.GitIgnore(tmp_path)
         assert gitignore.ignored_many(paths) == {ignored_file, ignored_dir}
 
+    def test_ignored_many_handles_unicode_filename(self, tmp_path):
+        init_git_repo(tmp_path)
+        (tmp_path / ".gitignore").write_text("café-*.txt\n", encoding="utf-8")
+        ignored_file = tmp_path / "café-report.txt"
+        ignored_file.touch()
+        gitignore = treex.GitIgnore(tmp_path)
+        assert gitignore.ignored_many([ignored_file]) == {ignored_file}
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="Requires POSIX filenames")
+    def test_ignored_many_handles_invalid_utf8_filename(self, tmp_path):
+        init_git_repo(tmp_path)
+        (tmp_path / ".gitignore").write_bytes(b"invalid-\xff.txt\n")
+        ignored_file = tmp_path / os.fsdecode(b"invalid-\xff.txt")
+        ignored_file.touch()
+        gitignore = treex.GitIgnore(tmp_path)
+        assert gitignore.ignored_many([ignored_file]) == {ignored_file}
+
     def test_missing_git_index(self, tmp_path):
         init_git_repo(tmp_path)
         # Remove the index to simulate a repository without one.
@@ -269,8 +287,7 @@ class TestTreeEntries:
         ]
 
     @pytest.mark.skipif(
-        sys.platform == "win32",
-        reason="Not always supported on Windows",
+        sys.platform == "win32", reason="Not always supported on Windows"
     )
     def test_tree_entries_excludes_symlinks(self, tmp_path):
         target = tmp_path / "target.txt"
