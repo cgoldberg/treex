@@ -245,7 +245,10 @@ class TestGitIgnore:
         gitignore = treex.GitIgnore(tmp_path)
         assert gitignore.ignored_many([ignored_file]) == {ignored_file}
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="Requires POSIX filenames")
+    @pytest.mark.skipif(
+        sys.platform != "linux",
+        reason="Requires filesystem support for invalid UTF-8 filenames",
+    )
     def test_ignored_many_handles_invalid_utf8_filename(self, tmp_path):
         init_git_repo(tmp_path)
         (tmp_path / ".gitignore").write_bytes(b"invalid-\xff.txt\n")
@@ -287,7 +290,8 @@ class TestTreeEntries:
         ]
 
     @pytest.mark.skipif(
-        sys.platform == "win32", reason="Not always supported on Windows"
+        sys.platform == "win32",
+        reason="Not always supported on Windows",
     )
     def test_tree_entries_excludes_symlinks(self, tmp_path):
         target = tmp_path / "target.txt"
