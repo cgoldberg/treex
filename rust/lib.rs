@@ -36,7 +36,7 @@ impl IgnoreMatcher {
         self.repo.workdir().map(Path::to_path_buf)
     }
 
-    fn ignored_many(&mut self, paths: Vec<(String, bool)>) -> PyResult<Vec<bool>> {
+    fn ignored_many(&mut self, paths: Vec<(Vec<u8>, bool)>) -> PyResult<Vec<bool>> {
         let mut results = vec![false; paths.len()];
         let mut order: Vec<usize> = (0..paths.len()).collect();
 
@@ -49,7 +49,7 @@ impl IgnoreMatcher {
 
             let platform = self
                 .stack
-                .at_path(path.as_str(), Some(mode), &self.repo.objects)
+                .at_path(gix::bstr::BStr::new(path), Some(mode), &self.repo.objects)
                 .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
 
             results[index] = platform.is_excluded();

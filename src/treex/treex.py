@@ -74,7 +74,7 @@ class GitIgnore:
                 if directory_flags is not None and path in directory_flags
                 else path.is_dir()
             )
-            matcher_paths.append((relative.as_posix(), is_dir))
+            matcher_paths.append((os.fsencode(relative.as_posix()), is_dir))
         if not matcher_paths:
             return set()
         results = self.matcher.ignored_many(matcher_paths)
