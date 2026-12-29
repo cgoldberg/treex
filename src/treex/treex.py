@@ -202,18 +202,25 @@ def _get_tree_entries(path, gitignore):
                 continue
             is_dir = dir_entry.is_dir(follow_symlinks=False)
             is_file = dir_entry.is_file(follow_symlinks=False)
-            typed_entries.append((Path(dir_entry.path), is_dir, is_file))
+            typed_entries.append((dir_entry.path, dir_entry.name, is_dir, is_file))
     if gitignore is not None:
-        typed_entries = [item for item in typed_entries if item[0].name != ".git"]
+        typed_entries = [item for item in typed_entries if item[1] != ".git"]
         if gitignore.enabled and gitignore.repo_root is not None:
-            directory_flags = {entry: is_dir for entry, is_dir, _ in typed_entries}
-            ignored = gitignore.ignored_many(
-                [entry for entry, _, _ in typed_entries],
-                directory_flags,
-            )
-            typed_entries = [item for item in typed_entries if item[0] not in ignored]
-    typed_entries.sort(key=lambda item: (item[2], item[0].name.casefold()))
-    return typed_entries
+            paths = [Path(item[0]) for item in typed_entries]
+            directory_flags = {
+                path: item[2] for path, item in zip(paths, typed_entries, strict=True)
+            }
+            ignored = gitignore.ignored_many(paths, directory_flags)
+            typed_entries = [
+                item
+                for item, path in zip(typed_entries, paths, strict=True)
+                if path not in ignored
+            ]
+    typed_entries.sort(key=lambda item: (item[3], item[1].casefold()))
+    return [
+        (Path(entry_path), is_dir, is_file)
+        for entry_path, _, is_dir, is_file in typed_entries
+    ]
 
 
 def _matches_pattern(path, pattern):
