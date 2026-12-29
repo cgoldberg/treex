@@ -682,7 +682,7 @@ wheels = [
 
 [[package]]
 name = "treex-cli"
-version = "0.2.8.dev0"
+version = "0.2.8"
 source = { editable = "." }
 
 [package.dev-dependencies]
