@@ -216,8 +216,8 @@ def _get_tree_entries(path, gitignore):
             ]
     typed_entries.sort(key=lambda item: (item[3], item[1].casefold()))
     return [
-        (Path(entry_path), is_dir, is_file)
-        for entry_path, _, is_dir, is_file in typed_entries
+        (Path(entry_path), name, is_dir, is_file)
+        for entry_path, name, is_dir, is_file in typed_entries
     ]
 
 
@@ -270,8 +270,7 @@ def _scan_tree(
         ]
     nodes = []
     has_include = include_pattern is not None or include_regex is not None
-    for entry, is_dir, is_file in entries:
-        name = entry.name
+    for entry, name, is_dir, is_file in entries:
         relative_path = f"{relative_prefix}/{name}" if relative_prefix else name
         if _matches_pattern(relative_path, exclude_pattern):
             continue
