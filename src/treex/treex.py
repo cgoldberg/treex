@@ -131,7 +131,7 @@ def _count_lines(path):
         return None
 
 
-def _file_metadata(path):
+def _file_metadata(path, show_modified=True):
     """Collect file metadata, identifying binary files and counting text lines.
 
     Reads files in chunks to avoid loading large files into memory. Checks
@@ -143,7 +143,7 @@ def _file_metadata(path):
     try:
         stat = path.stat()
         size = stat.st_size
-        modified = _format_modified(stat.st_mtime)
+        modified = _format_modified(stat.st_mtime) if show_modified else None
     except OSError:
         return "?", "[unreadable]", 0, None
     size_text = _format_size(size)
@@ -326,7 +326,7 @@ def _scan_tree(
         if include_regex is not None and not include_regex.search(relative_path):
             continue
         if show_metadata:
-            size_text, info, size, modified = _file_metadata(entry)
+            size_text, info, size, modified = _file_metadata(entry, show_modified)
         else:
             size_text, info, size, modified = None, None, None, None
         nodes.append(
