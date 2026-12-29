@@ -172,7 +172,9 @@ def _file_metadata(path):
         if len(chunk) == 8192:
             try:
                 while True:
-                    chunk = f.read(65536)
+                    # Use a larger chunk size (256 KB) to reduce read-call
+                    # overhead when counting lines in large files.
+                    chunk = f.read(262144)
                     if not chunk:
                         break
                     has_data = True
