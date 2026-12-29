@@ -167,7 +167,6 @@ def _file_metadata(path, show_modified=True):
                 return size_text, "[binary]", size, modified
         lines = chunk.count(b"\n")
         last_byte = chunk[-1:] if chunk else b""
-        has_data = bool(chunk)
         # A short read from a regular file normally means EOF.
         if len(chunk) == 8192:
             try:
@@ -177,12 +176,11 @@ def _file_metadata(path, show_modified=True):
                     chunk = f.read(262144)
                     if not chunk:
                         break
-                    has_data = True
                     lines += chunk.count(b"\n")
                     last_byte = chunk[-1:]
             except OSError:
                 return size_text, "[unreadable]", size, modified
-    if has_data and last_byte != b"\n":
+    if last_byte != b"\n":
         lines += 1
     return size_text, f"{lines:,} lines", size, modified
 
