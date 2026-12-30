@@ -92,14 +92,12 @@ class TestFormatModified:
 
 class TestColorize:
     def test_directory_color(self):
-        assert treex._colorize("src", "directory", False, True) == (
-            f"{treex.DIR_COLOR}src{treex.RESET}"
-        )
+        expected = f"{treex.DIR_COLOR}src{treex.RESET}"
+        assert treex._colorize("src", "directory", False, True) == expected
 
     def test_executable_color(self):
-        assert treex._colorize("script.sh", "file", True, True) == (
-            f"{treex.EXE_COLOR}script.sh{treex.RESET}"
-        )
+        expected = f"{treex.EXE_COLOR}script.sh{treex.RESET}"
+        assert treex._colorize("script.sh", "file", True, True) == expected
 
     def test_regular_file_has_no_color(self):
         assert treex._colorize("file.txt", "file", False, True) == "file.txt"
@@ -1150,23 +1148,28 @@ class TestPrintTree:
         assert len(size_positions) == 3
         assert len(set(size_positions)) == 1
 
-    def test_colorizes_directories_and_executables(self, tmp_path, capsys):
+    def test_colorizes_directories(self, tmp_path, capsys):
         directory = tmp_path / "src"
         directory.mkdir()
-        executable = directory / "script.sh"
-        executable.touch()
         regular_file = tmp_path / "file.txt"
         regular_file.touch()
-        # Windows does not support POSIX executable permissions
-        if sys.platform != "win32":
-            executable.chmod(0o755)
         treex.print_tree(tmp_path, color_enabled=True)
         output = capsys.readouterr().out
         assert f"{treex.DIR_COLOR}src{treex.RESET}" in output
-        if sys.platform != "win32":
-            assert f"{treex.EXE_COLOR}script.sh{treex.RESET}" in output
         assert "file.txt" in output
         assert f"{treex.EXE_COLOR}file.txt{treex.RESET}" not in output
+
+    @pytest.mark.skipif(
+        sys.platform == "win32",
+        reason="Requires POSIX executable permissions",
+    )
+    def test_colorizes_executables(self, tmp_path, capsys):
+        executable = tmp_path / "script.sh"
+        executable.touch()
+        executable.chmod(0o755)
+        treex.print_tree(tmp_path, color_enabled=True)
+        output = capsys.readouterr().out
+        assert f"{treex.EXE_COLOR}script.sh{treex.RESET}" in output
 
     def test_colorizes_git_status_markers(self, tmp_path, capsys):
         _init_git_repo(tmp_path)
