@@ -1155,13 +1155,16 @@ class TestPrintTree:
         directory.mkdir()
         executable = directory / "script.sh"
         executable.touch()
-        executable.chmod(0o755)
         regular_file = tmp_path / "file.txt"
         regular_file.touch()
+        # Windows does not support POSIX executable permissions
+        if sys.platform != "win32":
+            executable.chmod(0o755)
         treex.print_tree(tmp_path, color_enabled=True)
         output = capsys.readouterr().out
         assert f"{treex.DIR_COLOR}src{treex.RESET}" in output
-        assert f"{treex.EXE_COLOR}script.sh{treex.RESET}" in output
+        if sys.platform != "win32":
+            assert f"{treex.EXE_COLOR}script.sh{treex.RESET}" in output
         assert "file.txt" in output
         assert f"{treex.EXE_COLOR}file.txt{treex.RESET}" not in output
 
