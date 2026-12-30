@@ -1333,7 +1333,6 @@ class TestArgumentParsing:
         assert args.all is False
         assert args.modified is False
         assert args.quiet is False
-        assert args.color == "auto"
         assert args.dirs is False
         assert args.summary is False
         assert args.include is None
@@ -1341,6 +1340,7 @@ class TestArgumentParsing:
         assert args.include_regex is None
         assert args.exclude_regex is None
         assert args.depth is None
+        assert args.color == "auto"
 
     def test_directory(self):
         args = treex.parse_args(["/tmp/project"])
@@ -1376,19 +1376,6 @@ class TestArgumentParsing:
     def test_quiet(self, option):
         args = treex.parse_args([option])
         assert args.quiet is True
-
-    @pytest.mark.parametrize("option", ["-c", "--color"])
-    @pytest.mark.parametrize("color", ["auto", "always", "never"])
-    def test_color(self, option, color):
-        args = treex.parse_args([option, color])
-        assert args.color == color
-
-    @pytest.mark.parametrize("option", ["-c", "--color"])
-    def test_invalid_color(self, option, capsys):
-        with pytest.raises(SystemExit) as exc_info:
-            treex.parse_args([option, "invalid"])
-        assert exc_info.value.code == 2
-        assert "invalid choice" in capsys.readouterr().err
 
     @pytest.mark.parametrize("option", ["-d", "--dirs"])
     def test_dirs(self, option):
@@ -1440,14 +1427,25 @@ class TestArgumentParsing:
         assert exc_info.value.code == 2
         assert "must be a positive integer" in capsys.readouterr().err
 
+    @pytest.mark.parametrize("option", ["-c", "--color"])
+    @pytest.mark.parametrize("color", ["auto", "always", "never"])
+    def test_color(self, option, color):
+        args = treex.parse_args([option, color])
+        assert args.color == color
+
+    @pytest.mark.parametrize("option", ["-c", "--color"])
+    def test_invalid_color(self, option, capsys):
+        with pytest.raises(SystemExit) as exc_info:
+            treex.parse_args([option, "invalid"])
+        assert exc_info.value.code == 2
+        assert "invalid choice" in capsys.readouterr().err
+
     def test_all_short_options_combined(self):
         args = treex.parse_args(
             [
                 "-a",
                 "-m",
                 "-q",
-                "-c",
-                "always",
                 "-d",
                 "-s",
                 "-i",
@@ -1460,13 +1458,14 @@ class TestArgumentParsing:
                 r"(^|/)generated/",
                 "-D",
                 "3",
+                "-c",
+                "always",
                 "/tmp/project",
             ]
         )
         assert args.all is True
         assert args.modified is True
         assert args.quiet is True
-        assert args.color == "always"
         assert args.dirs is True
         assert args.summary is True
         assert args.include == "*.py"
@@ -1474,6 +1473,7 @@ class TestArgumentParsing:
         assert args.include_regex == r"^src/"
         assert args.exclude_regex == r"(^|/)generated/"
         assert args.depth == 3
+        assert args.color == "always"
         assert args.directory == Path("/tmp/project")
 
     def test_all_long_options_combined(self):
@@ -1482,8 +1482,6 @@ class TestArgumentParsing:
                 "--all",
                 "--modified",
                 "--quiet",
-                "--color",
-                "never",
                 "--dirs",
                 "--summary",
                 "--include",
@@ -1496,13 +1494,14 @@ class TestArgumentParsing:
                 r"(^|/)generated/",
                 "--depth",
                 "3",
+                "--color",
+                "never",
                 "/tmp/project",
             ]
         )
         assert args.all is True
         assert args.modified is True
         assert args.quiet is True
-        assert args.color == "never"
         assert args.dirs is True
         assert args.summary is True
         assert args.include == "*.py"
@@ -1510,6 +1509,7 @@ class TestArgumentParsing:
         assert args.include_regex == r"^src/"
         assert args.exclude_regex == r"(^|/)generated/"
         assert args.depth == 3
+        assert args.color == "never"
         assert args.directory == Path("/tmp/project")
 
 

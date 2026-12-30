@@ -663,13 +663,6 @@ def parse_args(argv=None):
         help="don't show file metadata",
     )
     parser.add_argument(
-        "-c",
-        "--color",
-        choices=("auto", "always", "never"),
-        default="auto",
-        help="colorize output (default: auto)",
-    )
-    parser.add_argument(
         "-d",
         "--dirs",
         action="store_true",
@@ -711,6 +704,13 @@ def parse_args(argv=None):
         type=_positive_int,
         metavar="DEPTH",
         help="limit levels displayed below starting directory",
+    )
+    parser.add_argument(
+        "-c",
+        "--color",
+        choices=("auto", "always", "never"),
+        default="auto",
+        help="colorize output (default: auto)",
     )
     return parser.parse_args(argv)
 

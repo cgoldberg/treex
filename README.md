@@ -118,7 +118,6 @@ options:
   -a, --all                        show all entries, disable Git integration
   -m, --modified                   show file modification times
   -q, --quiet                      don't show file metadata
-  -c, --color {auto,always,never}  colorize output (default: auto)
   -d, --dirs                       show directories only
   -s, --summary                    show summary only
   -i, --include PATTERN            include paths matching a glob pattern
@@ -126,6 +125,7 @@ options:
   -I, --include-regex PATTERN      include paths matching a regular expression
   -E, --exclude-regex PATTERN      exclude paths matching a regular expression
   -D, --depth DEPTH                limit levels displayed below starting directory
+  -c, --color {auto,always,never}  colorize output (default: auto)
 ```
 
 ### Filtering paths
