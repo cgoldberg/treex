@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Corey Goldberg
+// SPDX-License-Identifier: MIT
+
+//! Native Git repository operations exposed to Python through PyO3.
+//!
+//! Provides Git repository discovery, ignore checks, and file status
+//! information through the `gix` library.
+
 use gix::bstr::ByteSlice;
 use gix::index::entry::Mode;
 use pyo3::exceptions::PyRuntimeError;
@@ -5,8 +13,15 @@ use pyo3::prelude::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// A file path and its optional staged and unstaged status codes.
+///
+/// The path is represented as raw bytes to preserve non-UTF-8 filesystem paths.
 type FileStatus = (Vec<u8>, Option<String>, Option<String>);
 
+/// A native Git repository wrapper exposed to Python.
+///
+/// Holds a discovered Git repository and its worktree exclusion stack,
+/// allowing efficient ignore checks and status queries.
 #[pyclass(unsendable)]
 struct NativeGitRepository {
     repo: gix::Repository,
@@ -15,6 +30,10 @@ struct NativeGitRepository {
 
 #[pymethods]
 impl NativeGitRepository {
+    /// Discovers the Git repository containing `directory` and initializes
+    /// its worktree exclusion stack.
+    ///
+    /// Raises `RuntimeError` if repository discovery or initialization fails.
     #[new]
     fn new(directory: PathBuf) -> PyResult<Self> {
         let repo = gix::discover(&directory).map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
@@ -32,11 +51,17 @@ impl NativeGitRepository {
         Ok(Self { repo, stack })
     }
 
+    /// Returns the root directory of the repository's worktree, if available.
     #[getter]
     fn repo_root(&self) -> Option<PathBuf> {
         self.repo.workdir().map(Path::to_path_buf)
     }
 
+    /// Checks whether multiple paths are excluded by Git ignore rules.
+    ///
+    /// Each input consists of a raw-byte path and a flag indicating whether
+    /// the path represents a directory. Results preserve the input order,
+    /// even though paths are evaluated in lexical order for cache efficiency.
     fn ignored_many(&mut self, paths: Vec<(Vec<u8>, bool)>) -> PyResult<Vec<bool>> {
         let mut results = vec![false; paths.len()];
         let mut order: Vec<usize> = (0..paths.len()).collect();
@@ -54,6 +79,19 @@ impl NativeGitRepository {
         Ok(results)
     }
 
+    /// Returns staged and unstaged status information for tracked and untracked files.
+    ///
+    /// Each result contains a raw-byte relative path, an optional staged status
+    /// code, and an optional unstaged status code. Files without changes are
+    /// omitted from the result.
+    ///
+    /// Status codes follow Git conventions where possible:
+    /// - `A`: added
+    /// - `?`: untracked or intent-to-add
+    /// - `D`: deleted
+    /// - `M`: modified or type-changed
+    /// - `R`: renamed or copied
+    /// - `U`: merge conflict
     fn status_many(&self) -> PyResult<Vec<FileStatus>> {
         let mut statuses: BTreeMap<Vec<u8>, (Option<String>, Option<String>)> = BTreeMap::new();
         let platform = self
@@ -101,6 +139,7 @@ impl NativeGitRepository {
     }
 }
 
+/// Registers the native Git repository wrapper with the Python extension module.
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<NativeGitRepository>()?;
