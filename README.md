@@ -1,8 +1,9 @@
 # treex
 
-## Git-aware directory tree utility
+## Git-aware directory tree utility with metadata and color
 
-Command-line directory tree utility with metadata and Git ignore support.
+Command-line utility for exploring directory trees, with file metadata, Git
+ignore support, and Git status indicators.
 
 - **Development:** [GitHub][github-repo]
 - **Releases:** [PyPI][pypi-home]
@@ -14,13 +15,15 @@ Command-line directory tree utility with metadata and Git ignore support.
 ## About
 
 `treex` recursively scans a directory and displays its contents as a tree,
-including file and directory metadata. It respects
-[Git's ignore rules][git-ignore] and provides additional options for filtering
-and customizing the output.
+including file and directory metadata. It respects [Git's ignore rules][git-ignore],
+displays Git status indicators, and supports terminal colors. Additional options
+are available for filtering and customizing the output.
 
 ### Features
 
-- Respects `.gitignore` rules inside Git repositories
+- Respects Git ignore rules inside Git repositories
+- Displays Git status indicators for changed files
+- Supports terminal colors for directories, executables, and Git status
 - Displays human-readable file sizes
 - Displays recursive directory sizes
 - Displays line counts for text files
@@ -86,15 +89,15 @@ Prebuilt wheels are available for common platforms. See
 
 ----
 
-## Git ignore support
+## Git support
 
 `treex` uses [Gitoxide][gitoxide-home] (`gix`), a native Rust implementation of
-Git, to evaluate `.gitignore` rules without invoking the Git executable. Git
-does not need to be installed for ignore matching to work.
+Git, to provide Git integration without invoking the Git executable. Git
+does not need to be installed.
 
-When the specified directory is inside a Git working tree, `treex` respects
-applicable `.gitignore` rules by default. Outside a Git working tree, Git ignore
-filtering is disabled. Use `--all` to include files ignored by Git.
+When the specified directory is inside a Git working tree, `treex` automatically
+respects applicable `.gitignore` rules and displays Git status indicators for
+changed files. Outside a Git working tree, Git integration is disabled.
 
 ----
 
@@ -104,24 +107,25 @@ filtering is disabled. Use `--all` to include files ignored by Git.
 $ treex --help
 usage: treex [OPTIONS] [directory]
 
-List directory contents as a tree with file and directory metadata.
+Git-aware directory tree utility with metadata and color.
 
 positional arguments:
-  directory                    directory to scan (default: current directory)
+  directory                        directory to scan (default: current directory)
 
 options:
-  -h, --help                   show this help message and exit
-  -V, --version                show version information and exit
-  -a, --all                    show all files, including those ignored by Git
-  -m, --modified               show file modification times
-  -q, --quiet                  don't show file metadata
-  -d, --dirs                   show directories only
-  -s, --summary                show summary only
-  -i, --include PATTERN        include paths matching a glob pattern
-  -e, --exclude PATTERN        exclude paths matching a glob pattern
-  -I, --include-regex PATTERN  include paths matching a regular expression
-  -E, --exclude-regex PATTERN  exclude paths matching a regular expression
-  -D, --depth DEPTH            limit levels displayed below starting directory
+  -h, --help                       show this help message and exit
+  -V, --version                    show version information and exit
+  -a, --all                        show all entries, disable Git integration
+  -m, --modified                   show file modification times
+  -q, --quiet                      don't show file metadata
+  -c, --color {auto,always,never}  colorize output (default: auto)
+  -d, --dirs                       show directories only
+  -s, --summary                    show summary only
+  -i, --include PATTERN            include paths matching a glob pattern
+  -e, --exclude PATTERN            exclude paths matching a glob pattern
+  -I, --include-regex PATTERN      include paths matching a regular expression
+  -E, --exclude-regex PATTERN      exclude paths matching a regular expression
+  -D, --depth DEPTH                limit levels displayed below starting directory
 ```
 
 ### Filtering paths
@@ -177,10 +181,9 @@ package without compiling the Rust extension yourself.
 
 If a prebuilt binary is not available for your platform, you can install the
 package from the [source distribution on PyPI][pypi-files] or directly from the
-[source repository][github-repo]. This requires a Rust toolchain.
-
-For more information about installing Rust, see the
-[official Rust installation guide][rust-install]
+[source repository][github-repo]. This requires a Rust toolchain. For more
+information about installing Rust, see the
+[official Rust installation guide][rust-install].
 
 [git-ignore]: https://git-scm.com/docs/gitignore
 [github-profile]: https://github.com/cgoldberg
