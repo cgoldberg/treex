@@ -18,11 +18,12 @@ import fnmatch
 import os
 import re
 import sys
+from contextlib import suppress
 from datetime import datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-from ._native import IgnoreMatcher
+from ._native import NativeGitRepository
 
 try:
     __version__ = version("treex-cli")
@@ -31,38 +32,62 @@ except PackageNotFoundError:
 
 
 PROG = "treex"
+RESET = "\033[0m"
+DIR_COLOR = "\033[1;34m"
+EXE_COLOR = "\033[32m"
+GIT_STATUS_COLORS = {
+    "?": "\033[32m",
+    "A": "\033[32m",
+    "M": "\033[34m",
+    "D": "\033[31m",
+    "R": "\033[33m",
+    "U": "\033[1;31m",
+}
 
 
-class GitIgnore:
-    """Apply Git ignore rules using Gitoxide when inside a repository."""
+def _colorize(name, kind, is_exe, enabled):
+    """Apply filesystem colors to an entry name."""
+    if not enabled:
+        return name
+    if kind == "directory":
+        color = DIR_COLOR
+    elif is_exe:
+        color = EXE_COLOR
+    else:
+        return name
+    return f"{color}{name}{RESET}"
+
+
+class GitRepository:
+    """Access Git repository information and ignore rules using Gitoxide."""
 
     def __init__(self, directory):
         self.directory = Path(directory).resolve()
         self.enabled = False
         self.repo_root = None
-        self.matcher = None
-        # Discover the repository and initialize ignore matching
+        self._native = None
+        # Discover the repository and initialize Gitoxide
         try:
-            self.matcher = IgnoreMatcher(str(self.directory))
+            self._native = NativeGitRepository(str(self.directory))
         except RuntimeError:
             return
-        if self.matcher.repo_root is None:
-            self.matcher = None
+        if self._native.repo_root is None:
+            self._native = None
             return
         # Enable Git support if this is a repository
-        self.repo_root = Path(self.matcher.repo_root).resolve()
+        self.repo_root = Path(self._native.repo_root).resolve()
         self.enabled = True
 
     def ignored(self, path):
-        """Check if Git considers a path ignored."""
+        """Check whether a path is ignored by Git."""
         return bool(self.ignored_many([path]))
 
     def ignored_many(self, paths, directory_flags=None):
-        """Return the paths that Git considers ignored."""
-        if not self.enabled or self.repo_root is None or self.matcher is None:
+        """Return the paths ignored by Git."""
+        if not self.enabled or self.repo_root is None or self._native is None:
             return set()
         candidates = []
-        matcher_paths = []
+        relative_paths = []
         for path in paths:
             try:
                 relative = path.relative_to(self.repo_root)
@@ -74,12 +99,21 @@ class GitIgnore:
                 if directory_flags is not None and path in directory_flags
                 else path.is_dir()
             )
-            matcher_paths.append((os.fsencode(relative.as_posix()), is_dir))
-        if not matcher_paths:
+            relative_paths.append((os.fsencode(relative.as_posix()), is_dir))
+        if not relative_paths:
             return set()
-        results = self.matcher.ignored_many(matcher_paths)
+        results = self._native.ignored_many(relative_paths)
         return {
             path for path, ignored in zip(candidates, results, strict=True) if ignored
+        }
+
+    def status_many(self):
+        """Return Git status information for changed repository paths."""
+        if not self.enabled or self._native is None:
+            return {}
+        return {
+            os.fsdecode(path): (staged, unstaged)
+            for path, staged, unstaged in self._native.status_many()
         }
 
 
@@ -131,17 +165,18 @@ def _count_lines(path):
         return None
 
 
-def _file_metadata(path, show_modified=True):
+def _file_metadata(path, show_modified=True, stat_result=None):
     """Collect file metadata, identifying binary files and counting text lines.
 
-    Reads files in chunks to avoid loading large files into memory. Checks
-    the initial bytes for NUL characters and invalid UTF-8 to identify binary
-    files, and counts lines for text files in a single pass. Empty files are
-    handled without opening them. Returns formatted size, line count or file
-    status, byte size, and modification time.
+    Reuses a previously collected stat result when available. Reads files in
+    chunks to avoid loading large files into memory. Checks the initial bytes
+    for NUL characters and invalid UTF-8 to identify binary files, and counts
+    lines for text files in a single pass. Empty files are handled without
+    opening them. Returns formatted size, line count or file status, byte
+    size, and modification time.
     """
     try:
-        stat = path.stat()
+        stat = stat_result if stat_result is not None else path.stat()
         size = stat.st_size
         modified = _format_modified(stat.st_mtime) if show_modified else None
     except OSError:
@@ -185,7 +220,7 @@ def _file_metadata(path, show_modified=True):
     return size_text, f"{lines:,} lines", size, modified
 
 
-def _get_tree_entries(path, gitignore):
+def _get_tree_entries(path, git_repo, color_enabled=False):
     """Get entries to include in the tree with cached type information."""
     typed_entries = []
     try:
@@ -200,15 +235,30 @@ def _get_tree_entries(path, gitignore):
                 continue
             is_dir = dir_entry.is_dir(follow_symlinks=False)
             is_file = dir_entry.is_file(follow_symlinks=False)
-            typed_entries.append((dir_entry.path, dir_entry.name, is_dir, is_file))
-    if gitignore is not None:
+            entry_stat = None
+            is_exe = False
+            if color_enabled and is_file:
+                with suppress(OSError):
+                    entry_stat = dir_entry.stat(follow_symlinks=False)
+                    is_exe = bool(entry_stat.st_mode & 0o111)
+            typed_entries.append(
+                (
+                    dir_entry.path,
+                    dir_entry.name,
+                    is_dir,
+                    is_file,
+                    is_exe,
+                    entry_stat,
+                )
+            )
+    if git_repo is not None:
         typed_entries = [item for item in typed_entries if item[1] != ".git"]
-        if gitignore.enabled and gitignore.repo_root is not None:
+        if git_repo.enabled and git_repo.repo_root is not None:
             paths = [Path(item[0]) for item in typed_entries]
             directory_flags = {
                 path: item[2] for path, item in zip(paths, typed_entries, strict=True)
             }
-            ignored = gitignore.ignored_many(paths, directory_flags)
+            ignored = git_repo.ignored_many(paths, directory_flags)
             typed_entries = [
                 item
                 for item, path in zip(typed_entries, paths, strict=True)
@@ -216,8 +266,8 @@ def _get_tree_entries(path, gitignore):
             ]
     typed_entries.sort(key=lambda item: (item[3], item[1].casefold()))
     return [
-        (Path(entry_path), name, is_dir, is_file)
-        for entry_path, name, is_dir, is_file in typed_entries
+        (Path(entry_path), name, is_dir, is_file, is_exe, entry_stat)
+        for entry_path, name, is_dir, is_file, is_exe, entry_stat in typed_entries
     ]
 
 
@@ -228,7 +278,7 @@ def _matches_pattern(path, pattern):
 
 def _scan_tree(
     path,
-    gitignore,
+    git_repo,
     show_metadata,
     show_modified,
     include_pattern=None,
@@ -239,23 +289,27 @@ def _scan_tree(
     depth=0,
     root=None,
     relative_prefix="",
+    color_enabled=False,
+    git_status=None,
 ):
     """Scan and filter the tree, returning nodes for rendering.
 
-    The starting directory has depth 0. Its immediate entries have
-    depth 1. Directories at the depth limit are shown without
-    descending into them. Include/exclude patterns and regular
-    expressions match paths relative to the starting directory.
-    Directories are retained only when they contain matching files.
-    Directory sizes include only files within the permitted depth
-    that pass the include/exclude filters.
+    Identifies executable files when colored output is enabled and attaches
+    Git status information to file nodes when available.
+
+    The starting directory has depth 0. Its immediate entries have depth 1.
+    Directories at the depth limit are shown without descending into them.
+    Include/exclude patterns and regular expressions match paths relative to
+    the starting directory. Directories are retained only when they contain
+    matching files. Directory sizes include only files within the permitted
+    depth that pass the include/exclude filters.
     """
     if root is None:
         path = path.resolve()
         root = path
     if max_depth is not None and depth >= max_depth:
         return []
-    entries = _get_tree_entries(path, gitignore)
+    entries = _get_tree_entries(path, git_repo, color_enabled)
     if entries is None:
         return [
             {
@@ -270,7 +324,7 @@ def _scan_tree(
         ]
     nodes = []
     has_include = include_pattern is not None or include_regex is not None
-    for entry, name, is_dir, is_file in entries:
+    for entry, name, is_dir, is_file, is_exe, entry_stat in entries:
         relative_path = f"{relative_prefix}/{name}" if relative_prefix else name
         if _matches_pattern(relative_path, exclude_pattern):
             continue
@@ -283,7 +337,7 @@ def _scan_tree(
             else:
                 children = _scan_tree(
                     entry,
-                    gitignore,
+                    git_repo,
                     show_metadata,
                     show_modified,
                     include_pattern,
@@ -294,6 +348,8 @@ def _scan_tree(
                     entry_depth,
                     root,
                     relative_path,
+                    color_enabled,
+                    git_status,
                 )
             contains_match = any(child["contains_match"] for child in children)
             if has_include and not contains_match:
@@ -310,6 +366,7 @@ def _scan_tree(
                     "info": None,
                     "modified": None,
                     "contains_match": contains_match,
+                    "is_exe": False,
                 }
             )
             continue
@@ -323,9 +380,17 @@ def _scan_tree(
         if include_regex is not None and not include_regex.search(relative_path):
             continue
         if show_metadata:
-            size_text, info, size, modified = _file_metadata(entry, show_modified)
+            size_text, info, size, modified = _file_metadata(
+                entry, show_modified, entry_stat
+            )
         else:
             size_text, info, size, modified = None, None, None, None
+        git_path = (
+            entry.relative_to(git_repo.repo_root).as_posix()
+            if git_repo is not None and git_repo.enabled
+            else None
+        )
+        staged, unstaged = (git_status or {}).get(git_path, (None, None))
         nodes.append(
             {
                 "name": name,
@@ -336,6 +401,8 @@ def _scan_tree(
                 "info": info,
                 "modified": modified if show_modified else None,
                 "contains_match": True,
+                "is_exe": is_exe,
+                "git_status": (staged, unstaged),
             }
         )
     return nodes
@@ -353,21 +420,35 @@ def _collect_stats(nodes, stats):
                 stats["total_size"] += node["size"]
 
 
-def _render_tree(nodes, prefix, rows, show_metadata, show_files):
-    """Render nodes as tree rows."""
+def _render_tree(
+    nodes,
+    prefix,
+    rows,
+    show_metadata,
+    show_files,
+    color_enabled,
+):
+    """Render tree rows with optional filesystem and Git status coloring."""
     visible = [node for node in nodes if show_files or node["kind"] != "file"]
     for index, node in enumerate(visible):
         is_last = index == len(visible) - 1
         connector = "└── " if is_last else "├── "
         tree_name = prefix + connector + node["name"]
         if node["kind"] == "error":
-            rows.append((tree_name, None))
+            rows.append((tree_name, tree_name, None, None))
             continue
+        colored_name = _colorize(
+            node["name"],
+            node["kind"],
+            node.get("is_exe", False),
+            color_enabled,
+        )
+        colored_tree_name = prefix + connector + colored_name
         if node["kind"] == "directory":
             metadata = (
                 (_format_size(node["size"]), None, None) if show_metadata else None
             )
-            rows.append((tree_name, metadata))
+            rows.append((tree_name, colored_tree_name, None, metadata))
             extension = "    " if is_last else "│   "
             _render_tree(
                 node["children"],
@@ -375,8 +456,17 @@ def _render_tree(nodes, prefix, rows, show_metadata, show_files):
                 rows,
                 show_metadata,
                 show_files,
+                color_enabled,
             )
         elif show_files:
+            staged, unstaged = node.get("git_status", (None, None))
+            status = (staged or "") + (unstaged or "")
+            status_color = GIT_STATUS_COLORS.get(unstaged or staged)
+            colored_status = (
+                f"{status_color}{status}{RESET}"
+                if color_enabled and status_color
+                else status
+            )
             metadata = None
             if show_metadata:
                 metadata = (
@@ -384,14 +474,14 @@ def _render_tree(nodes, prefix, rows, show_metadata, show_files):
                     node["info"],
                     node["modified"],
                 )
-            rows.append((tree_name, metadata))
+            rows.append((tree_name, colored_tree_name, colored_status, metadata))
 
 
 def _collect_tree(
     path,
     prefix,
     stats,
-    gitignore,
+    git_repo,
     rows,
     show_metadata,
     show_modified,
@@ -401,13 +491,15 @@ def _collect_tree(
     include_regex=None,
     exclude_regex=None,
     max_depth=None,
+    color_enabled=False,
 ):
-    """Collect filtered tree rows and update summary statistics."""
+    """Collect filtered tree rows, update statistics, and optionally enable colors."""
     if not show_metadata:
         stats["total_size"] = None
+    git_status = git_repo.status_many() if git_repo is not None else {}
     nodes = _scan_tree(
         Path(path),
-        gitignore,
+        git_repo,
         show_metadata,
         show_modified,
         include_pattern,
@@ -415,9 +507,14 @@ def _collect_tree(
         include_regex,
         exclude_regex,
         max_depth,
+        0,
+        None,
+        "",
+        color_enabled,
+        git_status,
     )
     _collect_stats(nodes, stats)
-    _render_tree(nodes, prefix, rows, show_metadata, show_files)
+    _render_tree(nodes, prefix, rows, show_metadata, show_files, color_enabled)
     return sum(node["size"] or 0 for node in nodes)
 
 
@@ -425,7 +522,7 @@ def print_tree(
     directory,
     prefix="",
     stats=None,
-    gitignore=None,
+    git_repo=None,
     show_metadata=True,
     show_modified=False,
     show_tree=True,
@@ -435,8 +532,9 @@ def print_tree(
     include_regex=None,
     exclude_regex=None,
     max_depth=None,
+    color_enabled=False,
 ):
-    """Print the directory tree with aligned metadata."""
+    """Print the directory tree with aligned status markers and metadata."""
     if stats is None:
         stats = {"directories": 0, "files": 0, "total_size": 0}
     rows = []
@@ -444,7 +542,7 @@ def print_tree(
         Path(directory),
         prefix,
         stats,
-        gitignore,
+        git_repo,
         rows,
         show_metadata,
         show_modified,
@@ -454,20 +552,36 @@ def print_tree(
         include_regex,
         exclude_regex,
         max_depth,
+        color_enabled,
     )
     if show_tree:
-        # Align metadata with the longest tree/name
-        max_width = max((len(tree_name) for tree_name, _ in rows), default=0)
-        for tree_name, metadata in rows:
-            if metadata is None:
-                print(tree_name)
-                continue
-            size_text, info, modified = metadata
-            output = f"{tree_name:<{max_width}}{size_text:>10}"
-            if info is not None:
-                output += f"    {info:<12}"
-            if modified is not None:
-                output += f"    {modified}"
+        max_width = max((len(tree_name) for tree_name, _, _, _ in rows), default=0)
+        has_status = any(status for _, _, status, _ in rows)
+        for tree_name, colored_tree_name, status, metadata in rows:
+            output = colored_tree_name
+            padding = " " * (max_width - len(tree_name))
+            if has_status:
+                status_width = len(status or "")
+                if status and color_enabled:
+                    status_width -= len(RESET)
+                    status_width -= next(
+                        (
+                            len(color)
+                            for color in GIT_STATUS_COLORS.values()
+                            if status.startswith(color)
+                        ),
+                        0,
+                    )
+                output += f"{padding}  {status or ''}{' ' * (2 - status_width)} "
+            elif metadata is not None:
+                output += padding
+            if metadata is not None:
+                size_text, info, modified = metadata
+                output += f"{size_text:>10}"
+                if info is not None:
+                    output += f"    {info:<12}"
+                if modified is not None:
+                    output += f"    {modified}"
             print(output)
     return stats
 
@@ -504,13 +618,11 @@ def parse_args(argv=None):
     def formatter(prog):
         return argparse.HelpFormatter(
             prog,
-            width=80,
-            max_help_position=32,
+            max_help_position=36,
         )
 
     parser = argparse.ArgumentParser(
-        description="List directory contents as a tree "
-        "with file and directory metadata.",
+        description="List directory contents as a tree with metadata and Git status.",
         usage=f"{PROG} [OPTIONS] [directory]",
         formatter_class=formatter,
     )
@@ -532,7 +644,7 @@ def parse_args(argv=None):
         "-a",
         "--all",
         action="store_true",
-        help="show all files, including those ignored by Git",
+        help="show all, including Git-ignored entries",
     )
     parser.add_argument(
         "-m",
@@ -545,6 +657,13 @@ def parse_args(argv=None):
         "--quiet",
         action="store_true",
         help="don't show file metadata",
+    )
+    parser.add_argument(
+        "-c",
+        "--color",
+        choices=("auto", "always", "never"),
+        default="auto",
+        help="colorize output (default: auto)",
     )
     parser.add_argument(
         "-d",
@@ -595,6 +714,11 @@ def parse_args(argv=None):
 def main():
     try:
         args = parse_args()
+        color_enabled = args.color == "always" or (
+            args.color == "auto"
+            and sys.stdout.isatty()
+            and "NO_COLOR" not in os.environ
+        )
         path = args.directory
         if not path.is_dir():
             print(f"Not a directory: {path}", file=sys.stderr)
@@ -614,7 +738,7 @@ def main():
             print(f"Invalid regular expression: {exc}", file=sys.stderr)
             return 2
         # Only initialize Git support if it will be used
-        gitignore = None if args.all else GitIgnore(path)
+        git_repo = None if args.all else GitRepository(path)
         show_tree = not args.summary
         show_metadata = not args.quiet
         show_files = not args.dirs
@@ -622,7 +746,7 @@ def main():
             print(path)
         stats = print_tree(
             path,
-            gitignore=gitignore,
+            git_repo=git_repo,
             show_metadata=show_metadata,
             show_modified=args.modified,
             show_tree=show_tree,
@@ -632,6 +756,7 @@ def main():
             include_regex=include_regex,
             exclude_regex=exclude_regex,
             max_depth=args.depth,
+            color_enabled=color_enabled,
         )
         if show_tree:
             print()

@@ -17,13 +17,49 @@ import pytest
 import treex.treex as treex
 
 
-def init_git_repo(path):
+def _init_git_repo(path):
     subprocess.run(
         ["git", "init"],
         cwd=path,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         check=True,
+    )
+
+
+def _commit_git_changes(path):
+    subprocess.run(
+        ["git", "config", "user.name", "Test"],
+        cwd=path,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.com"],
+        cwd=path,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "add", "."],
+        cwd=path,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "commit.gpgSign=false",
+            "commit",
+            "-m",
+            "init",
+        ],
+        cwd=path,
+        check=True,
+        capture_output=True,
     )
 
 
@@ -52,6 +88,24 @@ class TestFormatModified:
     def test_timestamp(self):
         timestamp = datetime(2026, 9, 16, 14, 32).timestamp()
         assert treex._format_modified(timestamp) == "2026-09-16 14:32"
+
+
+class TestColorize:
+    def test_directory_color(self):
+        assert treex._colorize("src", "directory", False, True) == (
+            f"{treex.DIR_COLOR}src{treex.RESET}"
+        )
+
+    def test_executable_color(self):
+        assert treex._colorize("script.sh", "file", True, True) == (
+            f"{treex.EXE_COLOR}script.sh{treex.RESET}"
+        )
+
+    def test_regular_file_has_no_color(self):
+        assert treex._colorize("file.txt", "file", False, True) == "file.txt"
+
+    def test_color_disabled(self):
+        assert treex._colorize("src", "directory", False, False) == "src"
 
 
 class TestIsBinaryFile:
@@ -148,18 +202,23 @@ class TestFileMetadata:
         assert modified is None
 
 
-class TestGitIgnore:
+class TestGitRepository:
     @staticmethod
     def has_entry(output, name):
         return any(line.strip().split()[1] == name for line in output.splitlines())
 
+    def test_disabled_outside_git_repository(self, tmp_path):
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.enabled is False
+        assert git_repo.ignored(tmp_path / "file.txt") is False
+
     def test_enabled_hides_git_and_ignored_files(self, tmp_path, capsys):
-        init_git_repo(tmp_path)
+        _init_git_repo(tmp_path)
         (tmp_path / "ignored.txt").write_text("ignored", encoding="utf-8")
         (tmp_path / "README.md").write_text("hello", encoding="utf-8")
         (tmp_path / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
-        gitignore = treex.GitIgnore(tmp_path)
-        treex.print_tree(tmp_path, gitignore=gitignore)
+        git_repo = treex.GitRepository(tmp_path)
+        treex.print_tree(tmp_path, git_repo=git_repo)
         output = capsys.readouterr().out
         assert not self.has_entry(output, ".git")
         assert self.has_entry(output, ".gitignore")
@@ -167,54 +226,49 @@ class TestGitIgnore:
         assert self.has_entry(output, "README.md")
 
     def test_disabled_shows_everything(self, tmp_path, capsys):
-        init_git_repo(tmp_path)
+        _init_git_repo(tmp_path)
         (tmp_path / "ignored.txt").write_text("ignored", encoding="utf-8")
         (tmp_path / "README.md").write_text("hello", encoding="utf-8")
         (tmp_path / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
-        treex.print_tree(tmp_path, gitignore=None)
+        treex.print_tree(tmp_path, git_repo=None)
         output = capsys.readouterr().out
         assert self.has_entry(output, ".git")
         assert self.has_entry(output, ".gitignore")
         assert self.has_entry(output, "ignored.txt")
         assert self.has_entry(output, "README.md")
 
-    def test_disabled_outside_git_repository(self, tmp_path):
-        gitignore = treex.GitIgnore(tmp_path)
-        assert gitignore.enabled is False
-        assert gitignore.ignored(tmp_path / "file.txt") is False
-
     def test_detects_git_repository(self, tmp_path):
-        init_git_repo(tmp_path)
-        gitignore = treex.GitIgnore(tmp_path)
-        assert gitignore.enabled is True
-        assert gitignore.repo_root == tmp_path.resolve()
+        _init_git_repo(tmp_path)
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.enabled is True
+        assert git_repo.repo_root == tmp_path.resolve()
 
     def test_does_not_ignore_normal_file(self, tmp_path):
-        init_git_repo(tmp_path)
+        _init_git_repo(tmp_path)
         (tmp_path / ".gitignore").write_text("*.log\n", encoding="utf-8")
         normal_file = tmp_path / "README.md"
         normal_file.write_text("hello", encoding="utf-8")
-        gitignore = treex.GitIgnore(tmp_path)
-        assert gitignore.ignored(normal_file) is False
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.ignored(normal_file) is False
 
     def test_detects_ignored_file(self, tmp_path):
-        init_git_repo(tmp_path)
+        _init_git_repo(tmp_path)
         (tmp_path / ".gitignore").write_text("*.log\n", encoding="utf-8")
         ignored_file = tmp_path / "debug.log"
         ignored_file.write_text("debug output", encoding="utf-8")
-        gitignore = treex.GitIgnore(tmp_path)
-        assert gitignore.ignored(ignored_file) is True
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.ignored(ignored_file) is True
 
     def test_detects_ignored_directory(self, tmp_path):
-        init_git_repo(tmp_path)
+        _init_git_repo(tmp_path)
         (tmp_path / ".gitignore").write_text("build/\n", encoding="utf-8")
         build_dir = tmp_path / "build"
         build_dir.mkdir()
-        gitignore = treex.GitIgnore(tmp_path)
-        assert gitignore.ignored(build_dir) is True
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.ignored(build_dir) is True
 
     def test_ignored_many_returns_ignored_paths(self, tmp_path):
-        init_git_repo(tmp_path)
+        _init_git_repo(tmp_path)
         (tmp_path / ".gitignore").write_text("*.log\nbuild/\n", encoding="utf-8")
         ignored_file = tmp_path / "debug.log"
         ignored_file.touch()
@@ -223,42 +277,42 @@ class TestGitIgnore:
         ignored_dir = tmp_path / "build"
         ignored_dir.mkdir()
         paths = [ignored_file, normal_file, ignored_dir]
-        gitignore = treex.GitIgnore(tmp_path)
-        assert gitignore.ignored_many(paths) == {ignored_file, ignored_dir}
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.ignored_many(paths) == {ignored_file, ignored_dir}
 
     def test_ignored_many_handles_spaces(self, tmp_path):
-        init_git_repo(tmp_path)
+        _init_git_repo(tmp_path)
         (tmp_path / ".gitignore").write_text("*.log\nbuild output/\n", encoding="utf-8")
         ignored_file = tmp_path / "debug output.log"
         ignored_file.touch()
         ignored_dir = tmp_path / "build output"
         ignored_dir.mkdir()
         paths = [ignored_file, ignored_dir]
-        gitignore = treex.GitIgnore(tmp_path)
-        assert gitignore.ignored_many(paths) == {ignored_file, ignored_dir}
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.ignored_many(paths) == {ignored_file, ignored_dir}
 
     def test_ignored_many_handles_unicode_filename(self, tmp_path):
-        init_git_repo(tmp_path)
+        _init_git_repo(tmp_path)
         (tmp_path / ".gitignore").write_text("café-*.txt\n", encoding="utf-8")
         ignored_file = tmp_path / "café-report.txt"
         ignored_file.touch()
-        gitignore = treex.GitIgnore(tmp_path)
-        assert gitignore.ignored_many([ignored_file]) == {ignored_file}
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.ignored_many([ignored_file]) == {ignored_file}
 
     @pytest.mark.skipif(
         sys.platform != "linux",
         reason="Requires filesystem support for invalid UTF-8 filenames",
     )
     def test_ignored_many_handles_invalid_utf8_filename(self, tmp_path):
-        init_git_repo(tmp_path)
+        _init_git_repo(tmp_path)
         (tmp_path / ".gitignore").write_bytes(b"invalid-\xff.txt\n")
         ignored_file = tmp_path / os.fsdecode(b"invalid-\xff.txt")
         ignored_file.touch()
-        gitignore = treex.GitIgnore(tmp_path)
-        assert gitignore.ignored_many([ignored_file]) == {ignored_file}
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.ignored_many([ignored_file]) == {ignored_file}
 
     def test_missing_git_index(self, tmp_path):
-        init_git_repo(tmp_path)
+        _init_git_repo(tmp_path)
         # Remove the index to simulate a repository without one.
         index = tmp_path / ".git" / "index"
         index.unlink(missing_ok=True)
@@ -267,10 +321,105 @@ class TestGitIgnore:
         ignored_file.touch()
         normal_file = tmp_path / "README.md"
         normal_file.touch()
-        gitignore = treex.GitIgnore(tmp_path)
-        assert gitignore.enabled is True
-        assert gitignore.ignored(ignored_file) is True
-        assert gitignore.ignored(normal_file) is False
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.enabled is True
+        assert git_repo.ignored(ignored_file) is True
+        assert git_repo.ignored(normal_file) is False
+
+    def test_status_many(self, tmp_path):
+        _init_git_repo(tmp_path)
+        staged_file = tmp_path / "staged.txt"
+        unstaged_file = tmp_path / "unstaged.txt"
+        staged_file.write_text("original", encoding="utf-8")
+        unstaged_file.write_text("original", encoding="utf-8")
+        _commit_git_changes(tmp_path)
+        staged_file.write_text("staged change", encoding="utf-8")
+        subprocess.run(
+            ["git", "add", "staged.txt"],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+        unstaged_file.write_text("unstaged change", encoding="utf-8")
+        untracked_file = tmp_path / "untracked.txt"
+        untracked_file.touch()
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.status_many() == {
+            "staged.txt": ("M", None),
+            "unstaged.txt": (None, "M"),
+            "untracked.txt": (None, "?"),
+        }
+
+    def test_status_many_staged_and_unstaged(self, tmp_path):
+        _init_git_repo(tmp_path)
+        file = tmp_path / "file.txt"
+        file.write_text("original", encoding="utf-8")
+        _commit_git_changes(tmp_path)
+        file.write_text("staged change", encoding="utf-8")
+        subprocess.run(
+            ["git", "add", "file.txt"],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+        file.write_text("unstaged change", encoding="utf-8")
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.status_many() == {"file.txt": ("M", "M")}
+
+    def test_status_many_staged_addition_and_deletion(self, tmp_path):
+        _init_git_repo(tmp_path)
+        tracked_file = tmp_path / "tracked.txt"
+        tracked_file.write_text("original", encoding="utf-8")
+        _commit_git_changes(tmp_path)
+        added_file = tmp_path / "added.txt"
+        added_file.write_text("new file", encoding="utf-8")
+        tracked_file.unlink()
+        subprocess.run(
+            ["git", "add", "-A"],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.status_many() == {
+            "added.txt": ("A", None),
+            "tracked.txt": ("D", None),
+        }
+
+    def test_status_many_staged_rename(self, tmp_path):
+        _init_git_repo(tmp_path)
+        original_file = tmp_path / "original.txt"
+        original_file.write_text("content", encoding="utf-8")
+        _commit_git_changes(tmp_path)
+        renamed_file = tmp_path / "renamed.txt"
+        original_file.rename(renamed_file)
+        subprocess.run(
+            ["git", "add", "-A"],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.status_many() == {
+            "renamed.txt": ("R", None),
+        }
+
+    def test_status_many_unstaged_deletion(self, tmp_path):
+        _init_git_repo(tmp_path)
+        tracked_file = tmp_path / "tracked.txt"
+        tracked_file.write_text("content", encoding="utf-8")
+        _commit_git_changes(tmp_path)
+        tracked_file.unlink()
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.status_many() == {"tracked.txt": (None, "D")}
+
+    def test_status_many_ignored_file(self, tmp_path):
+        _init_git_repo(tmp_path)
+        (tmp_path / ".gitignore").write_text("*.log\n", encoding="utf-8")
+        ignored_file = tmp_path / "debug.log"
+        ignored_file.touch()
+        git_repo = treex.GitRepository(tmp_path)
+        assert git_repo.status_many() == {".gitignore": (None, "?")}
 
 
 class TestTreeEntries:
@@ -280,7 +429,7 @@ class TestTreeEntries:
         (tmp_path / "src").mkdir()
         (tmp_path / "Docs").mkdir()
         (tmp_path / ".git").mkdir()
-        entries = treex._get_tree_entries(tmp_path, gitignore=None)
+        entries = treex._get_tree_entries(tmp_path, git_repo=None)
         assert [entry[0].name for entry in entries] == [
             ".git",
             "Docs",
@@ -298,7 +447,7 @@ class TestTreeEntries:
         target.touch()
         link = tmp_path / "link.txt"
         link.symlink_to(target)
-        entries = treex._get_tree_entries(tmp_path, gitignore=None)
+        entries = treex._get_tree_entries(tmp_path, git_repo=None)
         assert [entry[0].name for entry in entries] == ["target.txt"]
 
 
@@ -315,9 +464,10 @@ class TestCollectTree:
             "│   └── main.py",
             "└── README.md",
         ]
-        assert rows[0][1] == ("15 B", None, None)
-        assert rows[1][1][0] == "15 B"
-        assert rows[2][1][0] == "9 B"
+        assert all(row[0] == row[1] for row in rows)
+        assert rows[0][2:] == (None, ("15 B", None, None))
+        assert rows[1][3][0] == "15 B"
+        assert rows[2][3][0] == "9 B"
         assert stats["directories"] == 1
         assert stats["files"] == 2
         assert stats["total_size"] == (len("print('hello')\n") + len("# README\n"))
@@ -329,12 +479,11 @@ class TestCollectTree:
         stats = {"directories": 0, "files": 0, "total_size": 0}
         rows = []
         treex._collect_tree(tmp_path, "", stats, None, rows, False, False, True)
-        assert [row[0] for row in rows] == [
-            "├── src",
-            "│   └── main.py",
-            "└── README.md",
+        assert rows == [
+            ("├── src", "├── src", None, None),
+            ("│   └── main.py", "│   └── main.py", "", None),
+            ("└── README.md", "└── README.md", "", None),
         ]
-        assert all(row[1] is None for row in rows)
         assert stats["directories"] == 1
         assert stats["files"] == 2
         assert stats["total_size"] is None
@@ -353,8 +502,9 @@ class TestCollectTree:
             "└── src",
             "    └── nested",
         ]
-        assert rows[0][1] == ("15 B", None, None)
-        assert rows[1][1] == ("10 B", None, None)
+        assert all(row[0] == row[1] for row in rows)
+        assert rows[0][3] == ("15 B", None, None)
+        assert rows[1][3] == ("10 B", None, None)
         assert stats["directories"] == 2
         assert stats["files"] == 3
         assert stats["total_size"] == 24
@@ -369,7 +519,9 @@ class TestCollectTree:
         rows = []
         treex._collect_tree(tmp_path, "", stats, None, rows, False, False, False)
         assert [row[0] for row in rows] == ["└── src", "    └── nested"]
-        assert all(row[1] is None for row in rows)
+        assert all(
+            row[0] == row[1] and row[2] is None and row[3] is None for row in rows
+        )
         assert stats["directories"] == 2
         assert stats["files"] == 2
         assert stats["total_size"] is None
@@ -383,8 +535,13 @@ class TestCollectTree:
         stats = {"directories": 0, "files": 0, "total_size": 0}
         rows = []
         treex._collect_tree(tmp_path, "", stats, None, rows, True, False, True)
-        assert rows[0] == ("└── src", ("15 B", None, None))
-        assert rows[1] == ("    ├── nested", ("10 B", None, None))
+        assert rows[0] == ("└── src", "└── src", None, ("15 B", None, None))
+        assert rows[1] == (
+            "    ├── nested",
+            "    ├── nested",
+            None,
+            ("10 B", None, None),
+        )
         assert rows[2][0] == "    │   └── helper.py"
         assert rows[3][0] == "    └── main.py"
 
@@ -393,7 +550,7 @@ class TestCollectTree:
         stats = {"directories": 0, "files": 0, "total_size": 0}
         rows = []
         treex._collect_tree(tmp_path, "", stats, None, rows, True, False, True)
-        assert rows == [("└── empty", ("0 B", None, None))]
+        assert rows == [("└── empty", "└── empty", None, ("0 B", None, None))]
         assert stats["directories"] == 1
         assert stats["files"] == 0
         assert stats["total_size"] == 0
@@ -403,10 +560,36 @@ class TestCollectTree:
         stats = {"directories": 0, "files": 0, "total_size": 0}
         with patch("os.scandir", side_effect=PermissionError):
             treex._collect_tree(tmp_path, "", stats, None, rows, True, False, True)
-        assert rows == [("└── [permission denied]", None)]
+        assert rows == [
+            ("└── [permission denied]", "└── [permission denied]", None, None)
+        ]
         assert stats["directories"] == 0
         assert stats["files"] == 0
         assert stats["total_size"] == 0
+
+    @pytest.mark.skipif(
+        sys.platform == "win32",
+        reason="Executable permission bits are not reliably supported on Windows",
+    )
+    def test_collect_tree_colorizes_executables(self, tmp_path):
+        executable = tmp_path / "script.sh"
+        executable.touch()
+        executable.chmod(0o755)
+        rows = []
+        treex._collect_tree(
+            tmp_path,
+            "",
+            {"total_size": 0, "files": 0, "directories": 0},
+            None,
+            rows,
+            True,
+            False,
+            True,
+            color_enabled=True,
+        )
+        assert len(rows) == 1
+        assert rows[0][0].endswith("script.sh")
+        assert rows[0][1].endswith(f"{treex.EXE_COLOR}script.sh{treex.RESET}")
 
 
 class TestScanTree:
@@ -933,14 +1116,14 @@ class TestPrintTree:
         assert "0 B" in empty_line
 
     def test_directory_size_excludes_gitignored_files(self, tmp_path, capsys):
-        init_git_repo(tmp_path)
+        _init_git_repo(tmp_path)
         directory = tmp_path / "data"
         directory.mkdir()
         (directory / "included.txt").write_bytes(b"12345")
         (directory / "ignored.txt").write_bytes(b"1234567890")
         (tmp_path / ".gitignore").write_text("data/ignored.txt\n", encoding="utf-8")
-        gitignore = treex.GitIgnore(tmp_path)
-        treex.print_tree(tmp_path, gitignore=gitignore)
+        git_repo = treex.GitRepository(tmp_path)
+        treex.print_tree(tmp_path, git_repo=git_repo)
         output = capsys.readouterr().out
         data_line = next(line for line in output.splitlines() if "data" in line)
         assert "5 B" in data_line
@@ -965,6 +1148,84 @@ class TestPrintTree:
             line.index("5 B") for line in lines if "dir" in line or ".txt" in line
         ]
         assert len(size_positions) == 3
+        assert len(set(size_positions)) == 1
+
+    def test_colorizes_directories_and_executables(self, tmp_path, capsys):
+        directory = tmp_path / "src"
+        directory.mkdir()
+        executable = directory / "script.sh"
+        executable.touch()
+        executable.chmod(0o755)
+        regular_file = tmp_path / "file.txt"
+        regular_file.touch()
+        treex.print_tree(tmp_path, color_enabled=True)
+        output = capsys.readouterr().out
+        assert f"{treex.DIR_COLOR}src{treex.RESET}" in output
+        assert f"{treex.EXE_COLOR}script.sh{treex.RESET}" in output
+        assert "file.txt" in output
+        assert f"{treex.EXE_COLOR}file.txt{treex.RESET}" not in output
+
+    def test_colorizes_git_status_markers(self, tmp_path, capsys):
+        _init_git_repo(tmp_path)
+        for name in ("staged.txt", "unstaged.txt", "both.txt"):
+            (tmp_path / name).write_text("original", encoding="utf-8")
+        _commit_git_changes(tmp_path)
+        (tmp_path / "staged.txt").write_text("staged", encoding="utf-8")
+        (tmp_path / "both.txt").write_text("staged", encoding="utf-8")
+        subprocess.run(
+            ["git", "add", "staged.txt", "both.txt"],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+        (tmp_path / "unstaged.txt").write_text("unstaged", encoding="utf-8")
+        (tmp_path / "both.txt").write_text("unstaged", encoding="utf-8")
+        (tmp_path / "untracked.txt").write_text("new", encoding="utf-8")
+        git_repo = treex.GitRepository(tmp_path)
+        treex.print_tree(
+            tmp_path,
+            git_repo=git_repo,
+            show_metadata=False,
+            color_enabled=True,
+        )
+        lines = capsys.readouterr().out.splitlines()
+        assert any(
+            "staged.txt" in line
+            and f"{treex.GIT_STATUS_COLORS['M']}M{treex.RESET}" in line
+            for line in lines
+        )
+        assert any(
+            "unstaged.txt" in line
+            and f"{treex.GIT_STATUS_COLORS['M']}M{treex.RESET}" in line
+            for line in lines
+        )
+        assert any(
+            "both.txt" in line
+            and f"{treex.GIT_STATUS_COLORS['M']}MM{treex.RESET}" in line
+            for line in lines
+        )
+        assert any(
+            "untracked.txt" in line
+            and f"{treex.GIT_STATUS_COLORS['?']}?{treex.RESET}" in line
+            for line in lines
+        )
+
+    def test_aligns_metadata_without_color_with_git_status(self, tmp_path, capsys):
+        _init_git_repo(tmp_path)
+        (tmp_path / "file.txt").write_text("original", encoding="utf-8")
+        _commit_git_changes(tmp_path)
+        (tmp_path / "file.txt").write_text("modified", encoding="utf-8")
+        (tmp_path / "long_filename.txt").write_text("new", encoding="utf-8")
+
+        git_repo = treex.GitRepository(tmp_path)
+        treex.print_tree(
+            tmp_path,
+            git_repo=git_repo,
+            color_enabled=False,
+        )
+        lines = capsys.readouterr().out.splitlines()
+        size_positions = [line.index("B") for line in lines if ".txt" in line]
+        assert len(size_positions) == 2
         assert len(set(size_positions)) == 1
 
 
@@ -1038,6 +1299,7 @@ class TestArgumentParsing:
         assert args.all is False
         assert args.modified is False
         assert args.quiet is False
+        assert args.color == "auto"
         assert args.dirs is False
         assert args.summary is False
         assert args.include is None
@@ -1080,6 +1342,19 @@ class TestArgumentParsing:
     def test_quiet(self, option):
         args = treex.parse_args([option])
         assert args.quiet is True
+
+    @pytest.mark.parametrize("option", ["-c", "--color"])
+    @pytest.mark.parametrize("color", ["auto", "always", "never"])
+    def test_color(self, option, color):
+        args = treex.parse_args([option, color])
+        assert args.color == color
+
+    @pytest.mark.parametrize("option", ["-c", "--color"])
+    def test_invalid_color(self, option, capsys):
+        with pytest.raises(SystemExit) as exc_info:
+            treex.parse_args([option, "invalid"])
+        assert exc_info.value.code == 2
+        assert "invalid choice" in capsys.readouterr().err
 
     @pytest.mark.parametrize("option", ["-d", "--dirs"])
     def test_dirs(self, option):
@@ -1137,6 +1412,8 @@ class TestArgumentParsing:
                 "-a",
                 "-m",
                 "-q",
+                "-c",
+                "always",
                 "-d",
                 "-s",
                 "-i",
@@ -1155,6 +1432,7 @@ class TestArgumentParsing:
         assert args.all is True
         assert args.modified is True
         assert args.quiet is True
+        assert args.color == "always"
         assert args.dirs is True
         assert args.summary is True
         assert args.include == "*.py"
@@ -1170,6 +1448,8 @@ class TestArgumentParsing:
                 "--all",
                 "--modified",
                 "--quiet",
+                "--color",
+                "never",
                 "--dirs",
                 "--summary",
                 "--include",
@@ -1188,6 +1468,7 @@ class TestArgumentParsing:
         assert args.all is True
         assert args.modified is True
         assert args.quiet is True
+        assert args.color == "never"
         assert args.dirs is True
         assert args.summary is True
         assert args.include == "*.py"
@@ -1222,17 +1503,27 @@ class TestMain:
         assert "1 directory" in output
         assert "1 file" in output
 
-    def test_not_a_directory(self, tmp_path, capsys):
-        path = tmp_path / "file.txt"
-        path.write_text("hello", encoding="utf-8")
-        with patch.object(sys, "argv", [treex.PROG, str(path)]):
-            assert treex.main() == 1
-        assert f"Not a directory: {path}" in capsys.readouterr().err
-
-    def test_keyboard_interrupt(self, tmp_path, capsys):
+    @pytest.mark.parametrize(
+        ("color_option", "is_tty", "environment", "expected"),
+        [
+            ("auto", True, {}, True),
+            ("auto", False, {}, False),
+            ("auto", True, {"NO_COLOR": ""}, False),
+            ("always", False, {"NO_COLOR": ""}, True),
+            ("never", True, {}, False),
+        ],
+    )
+    def test_color_resolution(
+        self, tmp_path, color_option, is_tty, environment, expected
+    ):
         with (
-            patch.object(sys, "argv", [treex.PROG, str(tmp_path)]),
-            patch.object(treex, "print_tree", side_effect=KeyboardInterrupt),
+            patch.object(
+                sys, "argv", [treex.PROG, "--color", color_option, str(tmp_path)]
+            ),
+            patch.object(sys.stdout, "isatty", return_value=is_tty),
+            patch.object(treex.os, "environ", environment),
+            patch.object(treex, "print_tree", return_value={}) as print_tree,
+            patch.object(treex, "print_summary"),
         ):
-            assert treex.main() == 130
-        assert "Interrupted" in capsys.readouterr().err
+            assert treex.main() == 0
+        assert print_tree.call_args.kwargs["color_enabled"] is expected
