@@ -486,6 +486,34 @@ class TestCollectTree:
         assert stats["files"] == 2
         assert stats["total_size"] is None
 
+    def test_collect_tree_colorizes_connectors(self, tmp_path):
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "main.py").write_bytes(b"print('hello')\n")
+        (tmp_path / "README.md").write_bytes(b"# README\n")
+        stats = {"directories": 0, "files": 0, "total_size": 0}
+        rows = []
+        treex._collect_tree(tmp_path, "", stats, None, rows, False, False, True)
+        colored_rows = []
+        treex._render_tree(
+            treex._scan_tree(tmp_path, None, False, False, color_enabled=True),
+            "",
+            colored_rows,
+            False,
+            True,
+            True,
+        )
+        assert [row[1] for row in colored_rows] == [
+            f"{treex.TREE_COLOR}├── {treex.RESET}{treex.DIR_COLOR}src{treex.RESET}",
+            f"{treex.TREE_COLOR}│   └── {treex.RESET}main.py",
+            f"{treex.TREE_COLOR}└── {treex.RESET}README.md",
+        ]
+
+    def test_colorizes_connectors_for_permission_denied(self, tmp_path, capsys):
+        with patch("os.scandir", side_effect=PermissionError):
+            treex.print_tree(tmp_path, color_enabled=True)
+        output = capsys.readouterr().out
+        assert f"{treex.TREE_COLOR}└── {treex.RESET}[permission denied]" in output
+
     def test_collect_tree_without_files(self, tmp_path):
         src = tmp_path / "src"
         nested = src / "nested"

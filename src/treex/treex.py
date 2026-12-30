@@ -35,6 +35,7 @@ PROG = "treex"
 RESET = "\033[0m"
 DIR_COLOR = "\033[1;34m"
 EXE_COLOR = "\033[32m"
+TREE_COLOR = "\033[90m"
 GIT_STATUS_COLORS = {
     "?": "\033[32m",
     "A": "\033[32m",
@@ -432,9 +433,13 @@ def _render_tree(
     for index, node in enumerate(visible):
         is_last = index == len(visible) - 1
         connector = "└── " if is_last else "├── "
-        tree_name = prefix + connector + node["name"]
+        tree_prefix = prefix + connector
+        tree_name = tree_prefix + node["name"]
+        colored_prefix = (
+            f"{TREE_COLOR}{tree_prefix}{RESET}" if color_enabled else tree_prefix
+        )
         if node["kind"] == "error":
-            rows.append((tree_name, tree_name, None, None))
+            rows.append((tree_name, colored_prefix + node["name"], None, None))
             continue
         colored_name = _colorize(
             node["name"],
@@ -442,7 +447,7 @@ def _render_tree(
             node.get("is_exe", False),
             color_enabled,
         )
-        colored_tree_name = prefix + connector + colored_name
+        colored_tree_name = colored_prefix + colored_name
         if node["kind"] == "directory":
             metadata = (
                 (_format_size(node["size"]), None, None) if show_metadata else None
