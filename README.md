@@ -1,6 +1,6 @@
 # treex
 
-## Git-aware directory tree with metadata and color
+## Git-aware directory tree utility with metadata and color
 
 Command-line utility for exploring directory trees, with file metadata, Git
 ignore support, and Git status indicators.
@@ -107,7 +107,7 @@ changed files. Outside a Git working tree, Git integration is disabled.
 $ treex --help
 usage: treex [OPTIONS] [directory]
 
-List directory contents as a tree with metadata and Git status.
+Git-aware directory tree utility with metadata and color.
 
 positional arguments:
   directory                        directory to scan (default: current directory)
@@ -115,7 +115,7 @@ positional arguments:
 options:
   -h, --help                       show this help message and exit
   -V, --version                    show version information and exit
-  -a, --all                        show all, including Git-ignored entries
+  -a, --all                        show all entries, disable Git integration
   -m, --modified                   show file modification times
   -q, --quiet                      don't show file metadata
   -c, --color {auto,always,never}  colorize output (default: auto)

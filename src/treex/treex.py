@@ -39,7 +39,6 @@ GIT_STATUS_COLORS = {
     "?": "\033[32m",
     "A": "\033[32m",
     "M": "\033[34m",
-    "D": "\033[31m",
     "R": "\033[33m",
     "U": "\033[1;31m",
 }
@@ -622,7 +621,7 @@ def parse_args(argv=None):
         )
 
     parser = argparse.ArgumentParser(
-        description="List directory contents as a tree with metadata and Git status.",
+        description="Git-aware directory tree utility with metadata and color.",
         usage=f"{PROG} [OPTIONS] [directory]",
         formatter_class=formatter,
     )
@@ -644,7 +643,7 @@ def parse_args(argv=None):
         "-a",
         "--all",
         action="store_true",
-        help="show all, including Git-ignored entries",
+        help="show all entries, disable Git integration",
     )
     parser.add_argument(
         "-m",
