@@ -181,10 +181,9 @@ package without compiling the Rust extension yourself.
 
 If a prebuilt binary is not available for your platform, you can install the
 package from the [source distribution on PyPI][pypi-files] or directly from the
-[source repository][github-repo]. This requires a Rust toolchain.
-
-For more information about installing Rust, see the
-[official Rust installation guide][rust-install]
+[source repository][github-repo]. This requires a Rust toolchain. For more
+information about installing Rust, see the
+[official Rust installation guide][rust-install].
 
 [git-ignore]: https://git-scm.com/docs/gitignore
 [github-profile]: https://github.com/cgoldberg
