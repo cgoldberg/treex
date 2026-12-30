@@ -33,14 +33,15 @@ except PackageNotFoundError:
 
 PROG = "treex"
 RESET = "\033[0m"
-DIR_COLOR = "\033[1;34m"
-EXE_COLOR = "\033[32m"
+DIR_COLOR = "\033[1;38;2;115;175;255m"
+EXE_COLOR = "\033[38;2;120;220;140m"
+TREE_COLOR = "\033[38;2;100;100;100m"
 GIT_STATUS_COLORS = {
-    "?": "\033[32m",
-    "A": "\033[32m",
-    "M": "\033[34m",
-    "R": "\033[33m",
-    "U": "\033[1;31m",
+    "?": "\033[38;2;120;220;140m",
+    "A": "\033[38;2;120;220;140m",
+    "M": "\033[1;38;2;115;175;255m",
+    "R": "\033[38;2;235;190;90m",
+    "U": "\033[38;2;255;100;100m",
 }
 
 
@@ -432,9 +433,13 @@ def _render_tree(
     for index, node in enumerate(visible):
         is_last = index == len(visible) - 1
         connector = "└── " if is_last else "├── "
-        tree_name = prefix + connector + node["name"]
+        tree_prefix = prefix + connector
+        tree_name = tree_prefix + node["name"]
+        colored_prefix = (
+            f"{TREE_COLOR}{tree_prefix}{RESET}" if color_enabled else tree_prefix
+        )
         if node["kind"] == "error":
-            rows.append((tree_name, tree_name, None, None))
+            rows.append((tree_name, colored_prefix + node["name"], None, None))
             continue
         colored_name = _colorize(
             node["name"],
@@ -442,7 +447,7 @@ def _render_tree(
             node.get("is_exe", False),
             color_enabled,
         )
-        colored_tree_name = prefix + connector + colored_name
+        colored_tree_name = colored_prefix + colored_name
         if node["kind"] == "directory":
             metadata = (
                 (_format_size(node["size"]), None, None) if show_metadata else None
