@@ -159,7 +159,7 @@ before `treex` receives them.
 
 ## Screenshot
 
-![screenshot](https://raw.githubusercontent.com/cgoldberg/treex/refs/heads/main/docs/images/screenshot.gif)
+![screenshot](https://raw.githubusercontent.com/cgoldberg/treex/refs/heads/main/docs/images/screenshot.png)
 
 ----
 
