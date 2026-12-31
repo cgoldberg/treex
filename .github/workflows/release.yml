@@ -53,6 +53,7 @@ jobs:
 
   pypi:
     name: Validate and publish to PyPI
+    if: github.repository == 'cgoldberg/treex'
     needs: [build, validate-release]
     runs-on: ubuntu-26.04
     environment:
@@ -83,10 +84,9 @@ jobs:
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
-
-
   github-release:
     name: Upload Debian package to GitHub Release
+    if: github.repository == 'cgoldberg/treex'
     runs-on: ubuntu-26.04
     needs: [debian, pypi]
     permissions:

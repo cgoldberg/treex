@@ -11,6 +11,7 @@ jobs:
 
   debian:
     name: Build Debian package
+    if: github.repository == 'cgoldberg/treex'
     runs-on: ubuntu-26.04
     container: debian:trixie
     steps:
