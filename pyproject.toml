@@ -49,6 +49,10 @@ test = [
 validate = [
     "validate-pyproject[all]==0.27",
 ]
+deb = [
+    "build==1.6.1",
+    "setuptools-rust==1.14.0",
+]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
