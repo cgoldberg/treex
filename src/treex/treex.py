@@ -4,13 +4,17 @@
 
 """List directory contents as a tree with file and directory metadata.
 
-The directory tree is rendered using Unicode box-drawing characters.
+The directory tree is rendered using Unicode box-drawing characters, with
+optional colored output to distinguish directories, executable files, and
+Git status indicators.
 
-When run inside a Git repository, files and directories ignored by Git
-are automatically excluded using applicable `.gitignore` rules. Ignore
-matching is handled natively by Gitoxide (`gix`) and does not require
+When run inside a Git repository, files and directories ignored by Git are
+automatically excluded using applicable `.gitignore` rules. Git status
+indicators reflect staged and unstaged changes to repository files. Git
+integration is handled natively by Gitoxide (`gix`) and does not require
 Git to be installed. If the directory is not part of a Git repository,
-the filesystem is scanned normally without Git filtering.
+the filesystem is scanned normally without Git filtering or status
+indicators.
 """
 
 import argparse
