@@ -14,10 +14,6 @@ jobs:
     if: github.repository == 'cgoldberg/treex'
     runs-on: ubuntu-26.04
     container: debian:trixie
-    env:
-      HTTP_PROXY: ""
-      HTTPS_PROXY: ""
-      ALL_PROXY: ""
     steps:
       - name: Install system dependencies
         run: |
@@ -49,6 +45,7 @@ jobs:
           TOXENV: deb
           DEBFULLNAME: Corey Goldberg
           DEBEMAIL: 1113081+cgoldberg@users.noreply.github.com
+          CARGO_HTTP_PROXY: ""
       - name: Prepare Debian package
         run: cp ../treex_*_amd64.deb treex_amd64.deb
       - name: Upload Debian package
