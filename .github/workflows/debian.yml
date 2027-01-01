@@ -49,7 +49,7 @@ jobs:
       - name: Prepare Debian package
         run: cp ../treex_*_amd64.deb treex_amd64.deb
       - name: Upload Debian package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: debian-package
           path: treex_amd64.deb
