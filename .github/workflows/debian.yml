@@ -14,6 +14,13 @@ jobs:
     if: github.repository == 'cgoldberg/treex'
     runs-on: ubuntu-26.04
     container: debian:trixie
+    env:
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      all_proxy: ""
     steps:
       - name: Install system dependencies
         run: |
