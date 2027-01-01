@@ -3,7 +3,7 @@ Upstream-Name: treex
 Source: https://github.com/cgoldberg/treex
 
 Files: *
-Copyright: 2026 Corey Goldberg
+Copyright: 2026-2027 Corey Goldberg
 License: MIT
  Permission is hereby granted, free of charge, to any person obtaining a copy
  of this software and associated documentation files (the "Software"), to deal

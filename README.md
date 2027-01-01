@@ -8,7 +8,7 @@ ignore support, and Git status indicators.
 - **Development:** [GitHub][github-repo]
 - **Releases:** [PyPI][pypi-home]
 - **License:** [MIT][mit-license]
-- **Copyright:** © 2026 [Corey Goldberg][github-profile]
+- **Copyright:** © 2026-2027 [Corey Goldberg][github-profile]
 
 ----
 
