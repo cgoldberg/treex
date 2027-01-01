@@ -19,6 +19,6 @@ Depends:
  ${shlibs:Depends},
  ${misc:Depends},
  python3 (>= 3.13)
-Description: Git-aware directory tree utility
+Description: Git-aware directory tree utility with metadata
  Displays directory trees with file metadata and Git status
  information, using colored output.

@@ -626,7 +626,7 @@ def parse_args(argv=None):
         )
 
     parser = argparse.ArgumentParser(
-        description="Git-aware directory tree utility with metadata and color.",
+        description="Git-aware directory tree utility with metadata.",
         usage=f"{PROG} [OPTIONS] [directory]",
         formatter_class=formatter,
     )

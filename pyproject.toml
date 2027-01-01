@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "treex-cli"
 version = "0.2.12.dev0"
-description="Git-aware directory tree utility with metadata and color"
+description="Git-aware directory tree utility with metadata"
 requires-python = ">= 3.13"
 license = "MIT"
 license-files = ["LICENSE"]
