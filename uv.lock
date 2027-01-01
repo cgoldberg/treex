@@ -722,7 +722,6 @@ build = [
     { name = "twine" },
 ]
 deb = [
-    { name = "build" },
     { name = "setuptools-rust" },
 ]
 lint = [
@@ -742,10 +741,7 @@ build = [
     { name = "cibuildwheel", specifier = "==4.4.0" },
     { name = "twine", specifier = "==7.0.0" },
 ]
-deb = [
-    { name = "build", specifier = "==1.6.1" },
-    { name = "setuptools-rust", specifier = "==1.14.0" },
-]
+deb = [{ name = "setuptools-rust", specifier = "==1.14.0" }]
 lint = [{ name = "ruff", specifier = "==0.17.8" }]
 test = [{ name = "pytest", specifier = "==9.2.0" }]
 validate = [{ name = "validate-pyproject", extras = ["all"], specifier = "==0.27" }]
