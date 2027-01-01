@@ -21,9 +21,20 @@ import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from treex.treex import main
+import treex.treex as treex
 
 TOP_N = 30
+
+
+def main(show_output):
+    profiler = cProfile.Profile()
+    if show_output:
+        profiler.runcall(treex.main)
+    else:
+        with Path(os.devnull).open("w") as sink, redirect_stdout(sink):
+            profiler.runcall(treex.main)
+    print()
+    pstats.Stats(profiler).strip_dirs().sort_stats("cumulative").print_stats(TOP_N)
 
 
 if __name__ == "__main__":
@@ -32,14 +43,4 @@ if __name__ == "__main__":
     if show_output:
         args.remove("--show-output")
     sys.argv = ["treex", *args]
-    profiler = cProfile.Profile()
-    if show_output:
-        profiler.runcall(main)
-    else:
-        with (
-            Path(os.devnull).open("w", encoding="utf-8") as sink,
-            redirect_stdout(sink),
-        ):
-            profiler.runcall(main)
-    print()
-    pstats.Stats(profiler).strip_dirs().sort_stats("cumulative").print_stats(TOP_N)
+    main(show_output)
