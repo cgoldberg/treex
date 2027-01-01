@@ -1,0 +1,18 @@
+#!/usr/bin/make -f
+
+# Use the Rust toolchain managed by rustup.
+export PATH := $(HOME)/.cargo/bin:/usr/bin:/bin:$(PATH)
+export CARGO_HOME := $(HOME)/.cargo
+export RUSTUP_HOME := $(HOME)/.rustup
+
+# Make tox-installed build dependencies available to pybuild.
+export PYTHONPATH := $(CURDIR)/.tox/deb/lib/python3.13/site-packages
+
+%:
+	dh $@ --buildsystem=pybuild --with=python3
+
+override_dh_auto_test:
+
+override_dh_auto_clean:
+	dh_clean
+	if [ -d .pybuild ]; then rm -rf -- .pybuild; fi

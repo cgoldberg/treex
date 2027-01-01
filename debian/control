@@ -1,0 +1,24 @@
+Source: treex-cli
+Section: utils
+Priority: optional
+Maintainer: Corey Goldberg <1113081+cgoldberg@users.noreply.github.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-python,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-build,
+ python3-setuptools
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: treex
+Architecture: any
+Depends:
+ ${python3:Depends},
+ ${shlibs:Depends},
+ ${misc:Depends},
+ python3 (>= 3.13)
+Description: Git-aware directory tree utility
+ Displays directory trees with file metadata and Git status
+ information, using colored output.

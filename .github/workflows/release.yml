@@ -6,18 +6,60 @@ on:
       - "[0-9]*.[0-9]*.[0-9]*"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
+
+  validate-release:
+    name: Validate release version
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+      - name: Verify tag matches package version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+          with open("pyproject.toml", "rb") as f:
+              project = tomllib.load(f)
+          package_version = project["project"]["version"]
+          tag_version = os.environ["RELEASE_TAG"]
+          print(f"Git tag version: {tag_version}")
+          print(f"Package version: {package_version}")
+          if tag_version != package_version:
+              raise SystemExit("Git tag does not match package version")
+          parts = package_version.split(".")
+          if (
+              len(parts) != 3
+              or not all(part.isdigit() for part in parts)
+          ):
+              raise SystemExit(
+                  f"Refusing non-stable release version: {package_version}"
+              )
+          print("Stable version check passed.")
+          PY
+
   build:
+    name: Build Python distributions
     uses: ./.github/workflows/build.yml
-  publish:
+
+  debian:
+    name: Build Debian package
+    uses: ./.github/workflows/debian.yml
+    needs: validate-release
+
+  pypi:
     name: Validate and publish to PyPI
-    needs: build
+    if: github.repository == 'cgoldberg/treex'
+    needs: [build, validate-release]
     runs-on: ubuntu-26.04
     environment:
       name: pypi
     permissions:
+      contents: read
       id-token: write
     steps:
       - name: Checkout repo
@@ -39,32 +81,22 @@ jobs:
         run: tox
         env:
           TOXENV: check-dist
-      - name: Verify tag matches package version
-        if: github.event_name == 'push'
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          python - <<'PY'
-          import os
-          import tomllib
-          with open("pyproject.toml", "rb") as f:
-              project = tomllib.load(f)
-          package_version = project["project"]["version"]
-          tag_version = os.environ["RELEASE_TAG"]
-          print(f"Git tag version: {tag_version}")
-          print(f"Package version: {package_version}")
-          if tag_version != package_version:
-              raise SystemExit("Git tag does not match package version")
-          # Require a stable MAJOR.MINOR.PATCH release.
-          parts = package_version.split(".")
-          if (
-              len(parts) != 3
-              or not all(part.isdigit() for part in parts)
-          ):
-              raise SystemExit(
-                  f"Refusing non-stable release version: {package_version}"
-              )
-          print("Stable version check passed.")
-          PY
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    name: Upload Debian package to GitHub Release
+    if: github.repository == 'cgoldberg/treex'
+    runs-on: ubuntu-26.04
+    needs: [debian, pypi]
+    permissions:
+      contents: write
+    steps:
+      - name: Download Debian package
+        uses: actions/download-artifact@v4
+        with:
+          name: debian-package
+      - name: Upload Debian package
+        uses: softprops/action-gh-release@v2
+        with:
+          files: treex_amd64.deb
