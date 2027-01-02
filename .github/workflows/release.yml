@@ -49,8 +49,8 @@ jobs:
 
   debian:
     name: Build Debian package
-    uses: ./.github/workflows/debian.yml
     needs: validate-release
+    uses: ./.github/workflows/debian.yml
 
   pypi:
     name: Validate and publish to PyPI
