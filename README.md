@@ -94,7 +94,7 @@ Prebuilt wheels are available for common platforms. See
 A prebuilt `.deb` package is available for 64-bit (amd64) systems running
 Debian 13+ or Ubuntu 26.04+.
 
-Download and install the latest package:
+Download and install the [latest package][deb-download]:
 
 ```
 wget https://github.com/cgoldberg/treex/releases/latest/download/treex_amd64.deb
@@ -212,6 +212,7 @@ package from the [source distribution on PyPI][pypi-files] or directly from the
 information about installing Rust, see the
 [official Rust installation guide][rust-install].
 
+[deb-download]: https://github.com/cgoldberg/treex/releases/latest/download/treex_amd64.deb
 [git-ignore]: https://git-scm.com/docs/gitignore
 [github-profile]: https://github.com/cgoldberg
 [github-repo]: https://github.com/cgoldberg/treex
