@@ -75,6 +75,8 @@ are available for filtering and customizing the output.
 
 ## Installation
 
+### Python package managers
+
 Install `treex` from [PyPI][pypi-home] using your preferred Python package
 manager:
 
@@ -86,6 +88,18 @@ After installation, the `treex` command is available on your `PATH`.
 
 Prebuilt wheels are available for common platforms. See
 [Platform Support](#platform-support) for details.
+
+### Debian / Ubuntu
+
+A prebuilt `.deb` package is available for 64-bit (amd64) systems running
+Debian 13+ or Ubuntu 26.04+.
+
+Download and install the latest package:
+
+```
+wget https://github.com/cgoldberg/treex/releases/latest/download/treex_amd64.deb
+sudo apt install ./treex_amd64.deb
+```
 
 ----
 
@@ -171,6 +185,8 @@ before `treex` receives them.
 
 ## Platform support
 
+### Python wheels
+
 Prebuilt wheels are available for Python 3.13+ on the following platforms:
 
 | Platform      | Architecture                  |
@@ -182,6 +198,11 @@ Prebuilt wheels are available for Python 3.13+ on the following platforms:
 
 These prebuilt [binary wheels][python-wheels] let you install the `treex-cli`
 package without compiling the Rust extension yourself.
+
+### Debian package
+
+A single `.deb` package is provided for 64-bit (amd64) Linux systems running
+Debian 13+ or Ubuntu 26.04+. The same package works on both distributions.
 
 ### Installing on other platforms
 

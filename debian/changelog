@@ -1,5 +1,5 @@
-treex-cli (0.2.12~dev0-1) unstable; urgency=medium
+treex-cli (0.2.12-1) unstable; urgency=medium
 
   * Automated package build.
 
- -- Corey Goldberg <1113081+cgoldberg@users.noreply.github.com>  Fri, 01 Jan 2027 16:05:13 -0500
+ -- Corey Goldberg <1113081+cgoldberg@users.noreply.github.com>  Fri, 01 Jan 2027 21:13:56 -0500
