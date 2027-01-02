@@ -73,24 +73,25 @@ jobs:
           check-latest: true
       - name: Install Python dependencies
         run: python -m pip install --upgrade pip tox
-      - name: Download all built distributions
+      - name: Download source distribution
         uses: actions/download-artifact@v6
         with:
-          pattern: "*"
+          name: sdist
+          path: dist
+      - name: Download wheels
+        uses: actions/download-artifact@v6
+        with:
+          pattern: "wheels-*"
           path: dist
           merge-multiple: true
       - name: Validate built distributions
         run: tox
         env:
           TOXENV: check-dist
-      - name: Prepare PyPI distributions
-        run: |
-          mkdir pypi-dist
-          cp dist/*.whl dist/*.tar.gz pypi-dist/
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: pypi-dist/
+          packages-dir: dist/
 
   github-release:
     name: Upload Debian package to GitHub Release
